@@ -1,0 +1,1086 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
+<title>Onda die Katze</title>
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icons/icon-192.png">
+<link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+<meta name="theme-color" content="#fde9d3">
+<meta name="mobile-web-app-capable" content="yes">
+<script>if ("serviceWorker" in navigator && location.protocol !== "file:") navigator.serviceWorker.register("sw.js").catch(() => {});</script>
+<style>
+  html, body { margin: 0; height: 100%; overflow: hidden; background: linear-gradient(#fde9d3 0 50%, #5c6f84 50% 100%);
+    font-family: "Comic Sans MS", "Chalkboard SE", "Segoe UI", sans-serif;
+    -webkit-user-select: none; user-select: none; -webkit-tap-highlight-color: transparent; }
+  #scene { width: 100vw; height: 100vh; height: 100dvh; display: block; touch-action: none; }
+  .tap { cursor: pointer; }
+
+  /* Schwanz wedelt */
+  #tail { transform-box: view-box; transform-origin: 470px 405px; animation: wag 3s ease-in-out infinite; }
+  @keyframes wag { 0%,100% { transform: rotate(0deg); } 50% { transform: rotate(-12deg); } }
+
+  /* Kopf */
+  #head { transform-box: view-box; transform-origin: 400px 250px; transition: transform .25s; }
+  #head.chew { animation: chew .18s ease-in-out infinite; }
+  @keyframes chew { 0%,100% { transform: translateY(0); } 50% { transform: translateY(4px) rotate(1deg); } }
+  #head.phone { transform: rotate(8deg); }
+  #head.purr  { transform: rotate(-6deg); }
+  .eye { transform-box: fill-box; transform-origin: center; transition: transform .08s; }
+  .eye.closed { transform: scaleY(.08); }
+  #earL, #earR { transform-box: view-box; }
+  #earL { transform-origin: 350px 140px; } #earR { transform-origin: 450px 140px; }
+  .twitch { animation: twitch .35s ease-in-out 2; }
+  @keyframes twitch { 50% { transform: rotate(-10deg); } }
+
+  /* Body atmet */
+  #bodyAll { transform-box: view-box; transform-origin: 400px 425px; animation: breathe 3.6s ease-in-out infinite; }
+  @keyframes breathe { 0%,100% { transform: scale(1,1); } 50% { transform: scale(1.012,1.025); } }
+
+  /* Handy wackelt beim Klingeln */
+  #phoneFloor { transform-box: fill-box; transform-origin: center; }
+  #phoneFloor.ring { animation: ring .1s linear infinite; }
+  @keyframes ring { 0%,100% { transform: rotate(-8deg); } 50% { transform: rotate(8deg); } }
+
+  /* Hüpfen beim Nachfüllen */
+  .pop { transform-box: fill-box; transform-origin: center bottom; animation: pop .4s ease-out; }
+  @keyframes pop { 0% { transform: scale(0); } 70% { transform: scale(1.2); } 100% { transform: scale(1); } }
+
+  /* Hinweis: man kann draufdrücken */
+  .hint { transform-box: fill-box; transform-origin: center; animation: hint 2.4s ease-in-out infinite; }
+  @keyframes hint { 0%,85%,100% { transform: scale(1); } 92% { transform: scale(1.07); } }
+
+  /* Sprechblase */
+  #bubble { position: fixed; left: 50%; top: 2%; transform: translateX(-50%) scale(0);
+    background: #fff; color: #3a2a22; border: 4px solid #3a2a22; border-radius: 28px;
+    padding: 12px 22px; font-size: clamp(18px, 4.2vmin, 34px); max-width: 80vw; text-align: center;
+    box-shadow: 0 6px 0 rgba(0,0,0,.15); transition: transform .2s; pointer-events: none; z-index: 5; }
+  #bubble.show { transform: translateX(-50%) scale(1); }
+
+  /* Fliegende Herzen / Krümel */
+  .fx { position: fixed; pointer-events: none; z-index: 4; font-size: clamp(22px, 5vmin, 44px);
+    animation: floatUp 1.3s ease-out forwards; }
+  @keyframes floatUp { from { opacity: 1; transform: translate(-50%,-50%) scale(.6); }
+    to { opacity: 0; transform: translate(calc(-50% + var(--dx)), calc(-50% - 120px)) scale(1.2); } }
+  .crumb { position: fixed; width: 9px; height: 9px; border-radius: 50%; background: #f28a1e;
+    pointer-events: none; z-index: 4; animation: fall .7s ease-in forwards; }
+  @keyframes fall { to { opacity: 0; transform: translate(var(--dx), 90px); } }
+
+  /* Telefon-Leiste */
+  #callBar { position: fixed; left: 0; right: 0; bottom: 3%; display: none; justify-content: center;
+    align-items: center; gap: 4vmin; z-index: 6; }
+  #callBar.show { display: flex; }
+  .round { width: clamp(70px, 15vmin, 120px); height: clamp(70px, 15vmin, 120px); border-radius: 50%;
+    border: none; font-size: clamp(32px, 7vmin, 56px); cursor: pointer; box-shadow: 0 6px 0 rgba(0,0,0,.2); }
+  #hangUp { background: #e53935; }
+  #micBtn { background: #fff; display: none; }
+  #micBtn.show { display: block; }
+  /* Anzeige: Onda hört zu (grünes Ohr) oder Onda spricht (Sprechblase) */
+  #status { min-width: clamp(150px, 34vmin, 260px); height: clamp(70px, 15vmin, 120px); border-radius: 60px;
+    display: flex; align-items: center; justify-content: center; gap: 10px; background: #fff;
+    font-size: clamp(18px, 4vmin, 30px); color: #3a2a22; box-shadow: 0 6px 0 rgba(0,0,0,.2); }
+  #status .ico { font-size: clamp(32px, 7vmin, 56px); }
+  #status.listening { background: #7ee07a; animation: pulse 1.1s ease-in-out infinite; }
+  #status.talking { background: #ffe082; }
+  @keyframes pulse { 50% { transform: scale(1.08); } }
+  #heard { position: fixed; left: 50%; bottom: calc(3% + clamp(80px, 17vmin, 130px)); transform: translateX(-50%);
+    color: #fff; background: rgba(40,30,25,.6); padding: 4px 14px; border-radius: 14px;
+    font-size: clamp(14px, 2.6vmin, 20px); z-index: 6; max-width: 90vw; text-align: center; }
+  #heard:empty { display: none; }
+
+  /* Flaggen */
+  .flag .sel { opacity: 0; transition: opacity .2s; }
+  .flag.active .sel { opacity: 1; }
+
+  /* Malen */
+  .overlay { position: fixed; inset: 0; background: rgba(40,30,25,.55); display: none; z-index: 20;
+    align-items: center; justify-content: center; flex-direction: column; gap: 2vmin; }
+  .overlay.show { display: flex; }
+  #paperWrap { position: relative; width: min(86vw, 104vh); aspect-ratio: 4 / 3; max-height: 70vh; }
+  #paper { width: 100%; height: 100%; background: #fff; border-radius: 6px; touch-action: none; cursor: crosshair;
+    box-shadow: 0 10px 30px rgba(0,0,0,.35); display: block; }
+  .holdPaw { position: absolute; top: -4%; width: 11%; aspect-ratio: 1.3; border-radius: 50%;
+    background: radial-gradient(circle at 45% 35%, #fff, #e6dfd4); box-shadow: 0 3px 6px rgba(0,0,0,.25); pointer-events: none; }
+  .holdPaw.l { left: 6%; } .holdPaw.r { right: 6%; }
+  #palette { display: flex; gap: 1.6vmin; align-items: center; flex-wrap: wrap; justify-content: center; }
+  .crayon { width: clamp(34px, 6.5vmin, 56px); height: clamp(34px, 6.5vmin, 56px); border-radius: 50%; border: 4px solid #fff;
+    cursor: pointer; box-shadow: 0 4px 0 rgba(0,0,0,.25); }
+  .crayon.on { transform: scale(1.25); border-color: #ffe082; }
+  .bigBtn { height: clamp(50px, 9vmin, 76px); min-width: clamp(50px, 9vmin, 76px); border-radius: 40px; border: none;
+    font-size: clamp(26px, 5vmin, 42px); cursor: pointer; box-shadow: 0 5px 0 rgba(0,0,0,.25); padding: 0 16px; }
+  #eraser { background: #fff; } #eraser.on { transform: scale(1.2); background: #ffe082; }
+  #paintDone { background: #66bb6a; }
+  .closeX { position: fixed; top: 2vmin; right: 2vmin; background: #e53935; color: #fff; z-index: 21; }
+
+  /* Bildermappe */
+  #viewImg { max-width: 84vw; max-height: 72vh; background: #fff; border: 10px solid #c98a4e; border-radius: 6px;
+    box-shadow: 0 10px 30px rgba(0,0,0,.35); }
+  #viewRow { display: flex; align-items: center; gap: 3vmin; }
+  .arrow { background: #fff; }
+  #viewCount { color: #fff; font-size: clamp(16px, 3vmin, 26px); }
+</style>
+</head>
+<body>
+
+<svg id="scene" viewBox="0 0 800 640" preserveAspectRatio="xMidYMid meet" xmlns="http://www.w3.org/2000/svg">
+  <defs>
+    <linearGradient id="gWall" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#fde9d3"/><stop offset="1" stop-color="#f5cfa9"/>
+    </linearGradient>
+    <linearGradient id="gFloor" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#7f93a8"/><stop offset="1" stop-color="#5c6f84"/>
+    </linearGradient>
+    <linearGradient id="gWood" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0" stop-color="#b8743c"/><stop offset=".5" stop-color="#d4945a"/><stop offset="1" stop-color="#a5652f"/>
+    </linearGradient>
+    <linearGradient id="gWoodDark" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0" stop-color="#8a4f22"/><stop offset=".5" stop-color="#a8642f"/><stop offset="1" stop-color="#7a441c"/>
+    </linearGradient>
+    <linearGradient id="gSeat" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#e2ad74"/><stop offset="1" stop-color="#c88a4e"/>
+    </linearGradient>
+    <radialGradient id="gFur" cx=".42" cy=".3" r=".75">
+      <stop offset="0" stop-color="#c9b59a"/><stop offset=".55" stop-color="#a38d72"/><stop offset="1" stop-color="#7d6852"/>
+    </radialGradient>
+    <radialGradient id="gFurHead" cx=".45" cy=".3" r=".7">
+      <stop offset="0" stop-color="#d0bca2"/><stop offset=".6" stop-color="#a8927a"/><stop offset="1" stop-color="#806b56"/>
+    </radialGradient>
+    <radialGradient id="gWhite" cx=".45" cy=".3" r=".8">
+      <stop offset="0" stop-color="#ffffff"/><stop offset=".7" stop-color="#f4f0ea"/><stop offset="1" stop-color="#ddd5ca"/>
+    </radialGradient>
+    <radialGradient id="gEye" cx=".5" cy=".55" r=".55">
+      <stop offset="0" stop-color="#f1e77a"/><stop offset=".55" stop-color="#b9c64a"/><stop offset="1" stop-color="#6f8424"/>
+    </radialGradient>
+    <linearGradient id="gCarrot" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0" stop-color="#e86f10"/><stop offset=".45" stop-color="#ffa53a"/><stop offset="1" stop-color="#d45f0a"/>
+    </linearGradient>
+    <linearGradient id="gGlass" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0" stop-color="#ffffff" stop-opacity=".55"/><stop offset=".3" stop-color="#ffffff" stop-opacity=".15"/>
+      <stop offset="1" stop-color="#ffffff" stop-opacity=".45"/>
+    </linearGradient>
+    <linearGradient id="gCola" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0" stop-color="#2a0f05"/><stop offset=".4" stop-color="#5a2410"/><stop offset="1" stop-color="#220a03"/>
+    </linearGradient>
+    <linearGradient id="gPhone" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0" stop-color="#4b5056"/><stop offset=".45" stop-color="#7d848b"/><stop offset="1" stop-color="#3e4247"/>
+    </linearGradient>
+    <filter id="shadow" x="-20%" y="-20%" width="140%" height="140%">
+      <feDropShadow dx="0" dy="4" stdDeviation="4" flood-color="#000" flood-opacity=".22"/>
+    </filter>
+    <clipPath id="glassClip"><path d="M-33 4 L33 4 L27 118 L-27 118 Z"/></clipPath>
+
+    <!-- Karotte -->
+    <symbol id="carrot" viewBox="0 0 40 100" overflow="visible">
+      <path d="M14 22 C6 8 4 2 10 0 C14 6 16 12 18 20 Z" fill="#3f9b2e"/>
+      <path d="M20 21 C20 6 22 -4 27 -2 C27 8 24 15 22 22 Z" fill="#5cbf3f"/>
+      <path d="M24 22 C30 10 36 6 39 10 C34 16 30 20 26 24 Z" fill="#3f9b2e"/>
+      <path d="M20 98 C13 78 7 45 8 30 C9 18 31 18 32 30 C33 45 27 78 20 98 Z" fill="url(#gCarrot)"/>
+      <path d="M11 42 L17 43 M22 55 L28 54 M13 66 L18 67 M21 78 L25 77" stroke="#c45608" stroke-width="2" stroke-linecap="round"/>
+    </symbol>
+
+    <!-- Altes, schmutziges Handy -->
+    <symbol id="oldPhone" viewBox="0 0 60 120" overflow="visible">
+      <rect x="40" y="-16" width="8" height="22" rx="4" fill="#33373b"/>
+      <rect x="2" y="2" width="56" height="116" rx="12" fill="url(#gPhone)" stroke="#2c2f33" stroke-width="3"/>
+      <rect x="10" y="14" width="40" height="32" rx="4" fill="#9db37a" stroke="#2c2f33" stroke-width="2"/>
+      <path d="M14 18 L28 34 L24 42" stroke="#566b3b" stroke-width="1.5" fill="none"/>
+      <g fill="#2f3337">
+        <rect x="12" y="54" width="10" height="7" rx="3"/><rect x="25" y="54" width="10" height="7" rx="3"/><rect x="38" y="54" width="10" height="7" rx="3"/>
+        <rect x="12" y="66" width="10" height="7" rx="3"/><rect x="25" y="66" width="10" height="7" rx="3"/><rect x="38" y="66" width="10" height="7" rx="3"/>
+        <rect x="12" y="78" width="10" height="7" rx="3"/><rect x="25" y="78" width="10" height="7" rx="3"/><rect x="38" y="78" width="10" height="7" rx="3"/>
+        <rect x="12" y="90" width="10" height="7" rx="3"/><rect x="25" y="90" width="10" height="7" rx="3"/><rect x="38" y="90" width="10" height="7" rx="3"/>
+      </g>
+      <rect x="12" y="102" width="14" height="8" rx="3" fill="#3fa34d"/><rect x="34" y="102" width="14" height="8" rx="3" fill="#d33b3b"/>
+      <!-- Schmutz und Kratzer -->
+      <ellipse cx="44" cy="30" rx="6" ry="4" fill="#6b4a2a" opacity=".55"/>
+      <ellipse cx="14" cy="88" rx="7" ry="5" fill="#6b4a2a" opacity=".5"/>
+      <ellipse cx="48" cy="96" rx="4" ry="3" fill="#5a3d22" opacity=".6"/>
+      <circle cx="20" cy="110" r="3" fill="#5a3d22" opacity=".5"/>
+      <path d="M6 60 L16 74 M50 50 L56 64" stroke="#c9cdd1" stroke-width="1.2" opacity=".7"/>
+    </symbol>
+  </defs>
+
+  <!-- Raum -->
+  <rect width="800" height="470" fill="url(#gWall)"/>
+  <rect x="0" y="455" width="800" height="16" fill="#e8b98a"/>
+  <rect x="0" y="470" width="800" height="170" fill="url(#gFloor)"/>
+  <ellipse cx="400" cy="606" rx="200" ry="16" fill="#000" opacity=".15"/>
+
+
+  <!-- Bilderwand: hier hängt Onda Annas Bilder auf -->
+  <g id="gallery"></g>
+
+  <!-- Flaggen rechts oben: Sprache wählen -->
+  <g id="flags">
+    <rect x="628" y="14" width="160" height="66" rx="8" fill="#c98a4e" stroke="#8a5a2e" stroke-width="3"/>
+    <rect x="634" y="20" width="148" height="54" rx="5" fill="#fff6e6"/>
+    <g class="flag tap" data-lang="de">
+      <rect class="sel" x="639" y="25" width="44" height="44" rx="6" fill="#ffe082"/>
+      <rect x="643" y="33" width="36" height="9" fill="#000"/><rect x="643" y="42" width="36" height="9" fill="#dd0000"/><rect x="643" y="51" width="36" height="9" fill="#ffce00"/>
+      <rect x="643" y="33" width="36" height="27" fill="none" stroke="#555" stroke-width="1"/>
+    </g>
+    <g class="flag tap" data-lang="it">
+      <rect class="sel" x="686" y="25" width="44" height="44" rx="6" fill="#ffe082"/>
+      <rect x="690" y="33" width="12" height="27" fill="#009246"/><rect x="702" y="33" width="12" height="27" fill="#ffffff"/><rect x="714" y="33" width="12" height="27" fill="#ce2b37"/>
+      <rect x="690" y="33" width="36" height="27" fill="none" stroke="#555" stroke-width="1"/>
+    </g>
+    <g class="flag tap" data-lang="en">
+      <rect class="sel" x="733" y="25" width="44" height="44" rx="6" fill="#ffe082"/>
+      <svg x="737" y="33" width="36" height="27" viewBox="0 0 60 36" preserveAspectRatio="none">
+        <rect width="60" height="36" fill="#012169"/>
+        <path d="M0,0 L60,36 M60,0 L0,36" stroke="#fff" stroke-width="7"/>
+        <path d="M0,0 L60,36 M60,0 L0,36" stroke="#C8102E" stroke-width="2.5"/>
+        <path d="M30,0 V36 M0,18 H60" stroke="#fff" stroke-width="11"/>
+        <path d="M30,0 V36 M0,18 H60" stroke="#C8102E" stroke-width="6"/>
+      </svg>
+      <rect x="737" y="33" width="36" height="27" fill="none" stroke="#555" stroke-width="1"/>
+    </g>
+  </g>
+
+  <!-- Stuhl, hinterer Teil -->
+  <g filter="url(#shadow)">
+    <rect x="268" y="300" width="16" height="260" fill="url(#gWoodDark)"/>
+    <rect x="516" y="300" width="16" height="260" fill="url(#gWoodDark)"/>
+    <rect x="262" y="96" width="26" height="320" rx="8" fill="url(#gWood)"/>
+    <rect x="512" y="96" width="26" height="320" rx="8" fill="url(#gWood)"/>
+    <rect x="256" y="90" width="288" height="44" rx="16" fill="url(#gWood)"/>
+    <rect x="270" y="98" width="260" height="8" rx="4" fill="#fff" opacity=".18"/>
+    <rect x="288" y="210" width="224" height="18" rx="6" fill="url(#gWoodDark)"/>
+  </g>
+
+  <!-- Onda -->
+  <g id="cat">
+    <!-- Schwanz -->
+    <g id="tail">
+      <path d="M465 405 C 560 420 610 370 590 300 C 582 270 560 262 552 282" stroke="#9c866d" stroke-width="28" fill="none" stroke-linecap="round"/>
+      <path d="M520 415 l 8 -22 M560 398 l 14 -14 M585 360 l 18 -2 M590 320 l 18 6 M572 285 l 14 12" stroke="#5a4636" stroke-width="7" stroke-linecap="round" opacity=".6"/>
+    </g>
+
+    <g id="bodyAll">
+      <!-- Hinterbeine -->
+      <ellipse cx="322" cy="392" rx="50" ry="34" fill="url(#gFur)"/>
+      <ellipse cx="478" cy="392" rx="50" ry="34" fill="url(#gFur)"/>
+      <path d="M296 380 q 10 -10 22 -2 M486 372 q 12 -6 22 4" stroke="#5a4636" stroke-width="6" fill="none" stroke-linecap="round" opacity=".5"/>
+      <ellipse cx="294" cy="418" rx="26" ry="11" fill="url(#gWhite)"/>
+      <ellipse cx="506" cy="418" rx="26" ry="11" fill="url(#gWhite)"/>
+
+      <!-- Körper -->
+      <ellipse cx="400" cy="325" rx="98" ry="108" fill="url(#gFur)"/>
+      <path d="M312 290 q 18 6 20 24 M306 330 q 18 4 22 22 M488 290 q -18 6 -20 24 M494 330 q -18 4 -22 22"
+            stroke="#5a4636" stroke-width="8" fill="none" stroke-linecap="round" opacity=".45"/>
+
+      <!-- Vorderbeine -->
+      <path d="M346 300 C 338 350 342 395 348 422 L 388 422 C 392 395 392 345 386 300 Z" fill="url(#gFur)"/>
+      <path d="M454 300 C 462 350 458 395 452 422 L 412 422 C 408 395 408 345 414 300 Z" fill="url(#gFur)"/>
+
+      <!-- Bauch (antippen = Miau, streicheln = Schnurren) -->
+      <ellipse id="belly" class="tap" cx="400" cy="335" rx="48" ry="82" fill="url(#gWhite)"/>
+      <path d="M372 260 C 380 240 420 240 428 260 C 420 275 380 275 372 260 Z" fill="url(#gWhite)"/>
+
+      <!-- Pfoten -->
+      <ellipse cx="366" cy="426" rx="27" ry="14" fill="url(#gWhite)"/>
+      <ellipse cx="434" cy="426" rx="27" ry="14" fill="url(#gWhite)"/>
+      <path d="M358 432 v-7 M368 433 v-8 M426 433 v-8 M436 432 v-7" stroke="#cfc6ba" stroke-width="2" stroke-linecap="round"/>
+    </g>
+
+    <!-- Kopf -->
+    <g id="head">
+      <g id="earL">
+        <path d="M318 155 L312 64 L385 118 Z" fill="url(#gFurHead)"/>
+        <path d="M328 140 L325 86 L370 120 Z" fill="#f4a7b0"/>
+      </g>
+      <g id="earR">
+        <path d="M482 155 L488 64 L415 118 Z" fill="url(#gFurHead)"/>
+        <path d="M472 140 L475 86 L430 120 Z" fill="#f4a7b0"/>
+      </g>
+      <ellipse cx="400" cy="182" rx="98" ry="84" fill="url(#gFurHead)"/>
+      <!-- Tiger-Streifen -->
+      <path d="M378 108 L384 134 M400 100 L400 130 M422 108 L416 134 M306 168 q 16 2 26 12 M302 190 q 16 0 24 8 M494 168 q -16 2 -26 12 M498 190 q -16 0 -24 8"
+            stroke="#5a4636" stroke-width="6" fill="none" stroke-linecap="round" opacity=".55"/>
+      <!-- weisse Schnauze -->
+      <path d="M400 132 C 388 158 360 172 342 204 C 336 250 464 250 458 204 C 440 172 412 158 400 132 Z" fill="url(#gWhite)"/>
+      <!-- Wangen -->
+      <ellipse cx="350" cy="214" rx="15" ry="8" fill="#f48aa0" opacity=".4"/>
+      <ellipse cx="450" cy="214" rx="15" ry="8" fill="#f48aa0" opacity=".4"/>
+      <!-- Augen -->
+      <g id="eyes">
+        <g class="eye">
+          <ellipse cx="360" cy="176" rx="21" ry="23" fill="url(#gEye)" stroke="#3a2a22" stroke-width="3"/>
+          <ellipse class="pupil" cx="360" cy="178" rx="7" ry="16" fill="#1b1611"/>
+          <circle cx="353" cy="168" r="5.5" fill="#fff"/><circle cx="366" cy="187" r="2.5" fill="#fff"/>
+        </g>
+        <g class="eye">
+          <ellipse cx="440" cy="176" rx="21" ry="23" fill="url(#gEye)" stroke="#3a2a22" stroke-width="3"/>
+          <ellipse class="pupil" cx="440" cy="178" rx="7" ry="16" fill="#1b1611"/>
+          <circle cx="433" cy="168" r="5.5" fill="#fff"/><circle cx="446" cy="187" r="2.5" fill="#fff"/>
+        </g>
+      </g>
+      <g id="happyEyes" style="display:none" stroke="#3a2a22" stroke-width="5" fill="none" stroke-linecap="round">
+        <path d="M342 182 Q 360 160 378 182"/><path d="M422 182 Q 440 160 458 182"/>
+      </g>
+      <!-- Nase -->
+      <path d="M389 204 Q 400 200 411 204 Q 408 212 400 216 Q 392 212 389 204 Z" fill="#f29aa8" stroke="#c76b7b" stroke-width="1.5"/>
+      <!-- Mund -->
+      <g id="mouthClosed" stroke="#3a2a22" stroke-width="3" fill="none" stroke-linecap="round">
+        <path d="M400 216 L400 223 M400 223 Q 391 233 382 225 M400 223 Q 409 233 418 225"/>
+      </g>
+      <g id="mouthOpen" style="display:none">
+        <path d="M384 222 Q 400 218 416 222 Q 414 246 400 248 Q 386 246 384 222 Z" fill="#7a2230" stroke="#3a2a22" stroke-width="3"/>
+        <ellipse cx="400" cy="241" rx="8" ry="5" fill="#f48aa0"/>
+      </g>
+      <!-- Schnurrhaare -->
+      <g stroke="#ffffff" stroke-width="2.2" stroke-linecap="round" opacity=".95">
+        <path d="M352 214 L282 202 M352 220 L280 222 M354 226 L288 242"/>
+        <path d="M448 214 L518 202 M448 220 L520 222 M446 226 L512 242"/>
+      </g>
+    </g>
+
+    <!-- Arm mit Handy am Ohr (nur beim Telefonieren) -->
+    <g id="phoneArm" style="display:none">
+      <use href="#oldPhone" x="476" y="120" width="42" height="84" transform="rotate(14 497 162)"/>
+      <path d="M452 300 C 495 285 505 240 492 200" stroke="url(#gFur)" stroke-width="32" fill="none" stroke-linecap="round"/>
+      <path d="M452 300 C 495 285 505 240 492 200" stroke="#a38d72" stroke-width="32" fill="none" stroke-linecap="round" opacity=".6"/>
+      <ellipse cx="492" cy="196" rx="20" ry="17" fill="url(#gWhite)"/>
+    </g>
+  </g>
+
+  <!-- Stuhl, Sitzfläche und vordere Beine (vor Onda) -->
+  <g filter="url(#shadow)">
+    <path d="M250 412 L550 412 L572 436 L228 436 Z" fill="url(#gSeat)"/>
+    <rect x="226" y="434" width="348" height="24" rx="5" fill="url(#gWoodDark)"/>
+    <rect x="240" y="456" width="24" height="150" rx="4" fill="url(#gWood)"/>
+    <rect x="536" y="456" width="24" height="150" rx="4" fill="url(#gWood)"/>
+    <rect x="262" y="540" width="276" height="12" rx="4" fill="url(#gWoodDark)"/>
+  </g>
+  <!-- Pfoten liegen vorne auf dem Sitz -->
+  <ellipse cx="366" cy="428" rx="27" ry="13" fill="url(#gWhite)" class="pawFront"/>
+  <ellipse cx="434" cy="428" rx="27" ry="13" fill="url(#gWhite)" class="pawFront"/>
+
+  <!-- Karotten-Teller -->
+  <g id="carrots" class="tap">
+    <ellipse cx="130" cy="590" rx="88" ry="24" fill="#000" opacity=".15"/>
+    <ellipse cx="130" cy="580" rx="86" ry="24" fill="#3f88c5"/>
+    <ellipse cx="130" cy="576" rx="74" ry="18" fill="#f5f9ff"/>
+    <g id="carrotItems">
+      <use class="carrotItem" href="#carrot" width="34" height="85" transform="translate(70 590) rotate(-75)"/>
+      <use class="carrotItem" href="#carrot" width="34" height="85" transform="translate(92 575) rotate(-95)"/>
+      <use class="carrotItem" href="#carrot" width="34" height="85" transform="translate(108 600) rotate(-60)"/>
+    </g>
+  </g>
+
+  <!-- Cola-Glas -->
+  <g id="cola" class="tap" transform="translate(690 466)">
+    <ellipse cx="0" cy="124" rx="40" ry="8" fill="#000" opacity=".15"/>
+    <g clip-path="url(#glassClip)">
+      <g id="colaFill">
+        <rect x="-40" y="20" width="80" height="110" fill="url(#gCola)"/>
+        <rect x="-40" y="16" width="80" height="8" fill="#c98a5a" opacity=".85"/>
+        <circle class="bubbleC" cx="-12" cy="100" r="2.5" fill="#fff" opacity=".5"/>
+        <circle class="bubbleC" cx="8" cy="80" r="2" fill="#fff" opacity=".5"/>
+        <circle class="bubbleC" cx="16" cy="105" r="2.5" fill="#fff" opacity=".5"/>
+      </g>
+    </g>
+    <path d="M14 70 L-22 -58" stroke="#e53935" stroke-width="7" stroke-linecap="round"/>
+    <path d="M10 56 L5 38 M0 20 L-5 2 M-10 -16 L-15 -34" stroke="#fff" stroke-width="7"/>
+    <path d="M-36 2 L36 2 L28 120 L-28 120 Z" fill="url(#gGlass)" stroke="#ffffff" stroke-width="3" stroke-opacity=".8"/>
+    <rect x="-24" y="12" width="6" height="90" rx="3" fill="#fff" opacity=".35"/>
+  </g>
+
+  <!-- Malblatt mit Stiften -->
+  <g id="paperFloor" class="tap hint">
+    <ellipse cx="318" cy="628" rx="46" ry="6" fill="#000" opacity=".15"/>
+    <g transform="rotate(-6 318 610)">
+      <rect x="278" y="588" width="80" height="40" rx="2" fill="#ffffff" stroke="#d8d0c4" stroke-width="1.5"/>
+      <path d="M288 600 q 10 -8 20 0 t 20 0 M292 614 l 14 -6 l 10 8" stroke="#e53935" stroke-width="2" fill="none" stroke-linecap="round"/>
+      <circle cx="340" cy="604" r="6" fill="#ffce00"/>
+    </g>
+    <g stroke-linecap="round" stroke-width="6">
+      <path d="M362 626 l 20 -10" stroke="#8e24aa"/><path d="M364 632 l 22 -6" stroke="#43a047"/><path d="M360 620 l 18 -14" stroke="#1e88e5"/>
+    </g>
+  </g>
+
+  <!-- Bildermappe -->
+  <g id="folder" class="tap">
+    <ellipse cx="482" cy="630" rx="44" ry="6" fill="#000" opacity=".15"/>
+    <path d="M444 596 h 26 l 6 -6 h 20 l 6 6 h 22 v 34 h -80 z" fill="#3f88c5" stroke="#2a5f8f" stroke-width="2"/>
+    <rect x="444" y="602" width="80" height="28" fill="#4f9be0" stroke="#2a5f8f" stroke-width="2"/>
+    <rect x="466" y="608" width="36" height="16" rx="2" fill="#fff"/>
+    <path d="M470 621 l 8 -8 l 6 6 l 5 -4 l 9 6 z" fill="#43a047"/><circle cx="494" cy="612" r="2.5" fill="#ffce00"/>
+  </g>
+
+  <!-- Handy am Boden -->
+  <g id="phoneFloor" class="tap hint">
+    <ellipse cx="588" cy="622" rx="40" ry="8" fill="#000" opacity=".15"/>
+    <use href="#oldPhone" x="566" y="532" width="44" height="88" transform="rotate(-12 588 576)"/>
+  </g>
+</svg>
+
+<div id="bubble"></div>
+
+<!-- Malen: Onda hält das Blatt -->
+<div id="drawOverlay" class="overlay">
+  <button id="paintClose" class="bigBtn closeX" title="Zumachen">✖</button>
+  <div id="paperWrap">
+    <canvas id="paper" width="800" height="600"></canvas>
+    <div class="holdPaw l"></div><div class="holdPaw r"></div>
+  </div>
+  <div id="palette"></div>
+  <div style="display:flex; gap:3vmin">
+    <button id="eraser" class="bigBtn" title="Radiergummi">🧽</button>
+    <button id="paintDone" class="bigBtn" title="Fertig">✔</button>
+  </div>
+</div>
+
+<!-- Bildermappe -->
+<div id="viewOverlay" class="overlay">
+  <button id="viewClose" class="bigBtn closeX" title="Zumachen">✖</button>
+  <div id="viewRow">
+    <button id="viewPrev" class="bigBtn arrow">⬅</button>
+    <img id="viewImg" alt="">
+    <button id="viewNext" class="bigBtn arrow">➡</button>
+  </div>
+  <div id="viewCount"></div>
+</div>
+<div id="heard"></div>
+<div id="callBar">
+  <div id="status"><span class="ico">👂</span><span class="txt">Ich höre zu</span></div>
+  <button id="micBtn" class="round" title="Onda erzählt etwas">💬</button>
+  <button id="hangUp" class="round" title="Auflegen">📞</button>
+</div>
+
+<script src="saetze.js"></script>
+<script src="saetze_it.js"></script>
+<script src="saetze_en.js"></script>
+<script>
+"use strict";
+// Ondas Sätze stehen in der Datei saetze.js
+
+// ------------------------------------------------------------
+const $ = id => document.getElementById(id);
+const svg = $("scene");
+const state = { busy: false, inCall: false, carrots: 3, drinks: 3, purring: false };
+
+// ---------- Ton (alles wird im Browser erzeugt, keine Dateien nötig) ----------
+let ac = null, noiseBuf = null;
+function audio() {
+  if (!ac) {
+    ac = new (window.AudioContext || window.webkitAudioContext)();
+    noiseBuf = ac.createBuffer(1, ac.sampleRate, ac.sampleRate);
+    const d = noiseBuf.getChannelData(0);
+    for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
+  }
+  if (ac.state === "suspended") ac.resume();
+  return ac;
+}
+function noise(t, dur, freq, q, vol) {
+  const a = audio(), src = a.createBufferSource(), f = a.createBiquadFilter(), g = a.createGain();
+  src.buffer = noiseBuf; f.type = "bandpass"; f.frequency.value = freq; f.Q.value = q;
+  g.gain.setValueAtTime(vol, t); g.gain.exponentialRampToValueAtTime(0.001, t + dur);
+  src.connect(f).connect(g).connect(a.destination); src.start(t); src.stop(t + dur + 0.05);
+  return f;
+}
+function crunch() { const t = audio().currentTime; for (let i = 0; i < 3; i++) noise(t + i * 0.035, 0.06, 1500 + Math.random() * 1500, 1.2, 0.5); }
+// Echte Aufnahmen (falls im Ordner "sounds" vorhanden), sonst selbstgebastelte Töne
+const FILES = { miau: "sounds/miau.ogg", schnurren: "sounds/schnurren.ogg" };
+const fileOk = {};
+const fileAudio = {};
+for (const [k, src] of Object.entries(FILES)) {
+  const el = new Audio(); el.preload = "auto";
+  el.addEventListener("canplaythrough", () => { fileOk[k] = true; }, { once: true });
+  el.addEventListener("error", () => { fileOk[k] = false; }, { once: true });
+  el.src = src; fileAudio[k] = el;
+}
+function playFile(k, rate = 1, vol = 1, maxSec = 0) {
+  const el = fileAudio[k].cloneNode();
+  el.preservesPitch = false; el.mozPreservesPitch = false; el.webkitPreservesPitch = false;
+  el.playbackRate = rate; el.volume = vol; el.play().catch(() => {});
+  if (maxSec) setTimeout(() => { el.pause(); }, maxSec * 1000);
+  return el;
+}
+
+// Miau: "halbtief" (Annas Wunsch). MIAU_TIEFE 1 = Originalaufnahme, kleiner = tiefer.
+const MIAU_TIEFE = 0.82;
+function meowSound(pitch = 1, dur = 0.75, cap = false) {
+  if (fileOk.miau) { playFile("miau", pitch * MIAU_TIEFE, 1, cap ? dur + 0.1 : 0); return; }
+  // Ersatz, falls die Aufnahme fehlt: tief, kurz und ohne Heulen (kein Sirenen-Klang)
+  const a = audio(), t = a.currentTime, out = a.createGain();
+  out.gain.setValueAtTime(0, t); out.gain.linearRampToValueAtTime(0.4, t + 0.05);
+  out.gain.setValueAtTime(0.4, t + dur * 0.5); out.gain.exponentialRampToValueAtTime(0.001, t + dur);
+  const lp = a.createBiquadFilter(); lp.type = "lowpass"; lp.frequency.value = 1800;
+  out.connect(lp).connect(a.destination);
+  [0, 7].forEach(det => {
+    const o = a.createOscillator(); o.type = "sawtooth"; o.detune.value = det;
+    const f0 = 240 * pitch;
+    o.frequency.setValueAtTime(f0, t); o.frequency.linearRampToValueAtTime(f0 * 1.15, t + dur * 0.3);
+    o.frequency.linearRampToValueAtTime(f0 * 0.85, t + dur);
+    [[700, 1100, 650], [1900, 1400, 900]].forEach(([s, m, e]) => {
+      const bp = a.createBiquadFilter(); bp.type = "bandpass"; bp.Q.value = 5;
+      bp.frequency.setValueAtTime(s, t); bp.frequency.linearRampToValueAtTime(m, t + dur * 0.4); bp.frequency.linearRampToValueAtTime(e, t + dur);
+      o.connect(bp).connect(out);
+    });
+    o.start(t); o.stop(t + dur + 0.05);
+  });
+}
+
+// Schnurren: weiches Brummen mit Ein- und Ausatmen
+let purrNodes = null;
+function purrStart() {
+  if (purrNodes) return;
+  if (fileOk.schnurren) {
+    const el = fileAudio.schnurren; el.loop = true; el.currentTime = 0; el.volume = 1; el.play().catch(() => {});
+    purrNodes = { file: el }; return;
+  }
+  const a = audio(), t = a.currentTime;
+  const src = a.createBufferSource(); src.buffer = noiseBuf; src.loop = true;
+  const lp = a.createBiquadFilter(); lp.type = "lowpass"; lp.frequency.value = 220; lp.Q.value = 3;
+  const flutter = a.createGain(); flutter.gain.value = 0.5;
+  const lfo = a.createOscillator(); lfo.frequency.value = 26; const lg = a.createGain(); lg.gain.value = 0.5;
+  lfo.connect(lg).connect(flutter.gain);
+  const breath = a.createGain(); breath.gain.value = 0.7;          // Atmen: ein (lauter) – aus (leiser)
+  const bl = a.createOscillator(); bl.frequency.value = 0.55; const bg = a.createGain(); bg.gain.value = 0.35;
+  bl.connect(bg).connect(breath.gain);
+  const master = a.createGain(); master.gain.setValueAtTime(0, t); master.gain.linearRampToValueAtTime(1.6, t + 0.4);
+  src.connect(lp).connect(flutter).connect(breath).connect(master).connect(a.destination);
+  src.start(); lfo.start(); bl.start();
+  purrNodes = { stops: [src, lfo, bl], master };
+}
+function purrStop() {
+  if (!purrNodes) return;
+  const n = purrNodes; purrNodes = null;
+  if (n.file) {
+    let v = 1; const fade = setInterval(() => { v -= 0.1; if (v <= 0) { clearInterval(fade); n.file.pause(); } else n.file.volume = v; }, 40);
+    return;
+  }
+  const a = audio(), t = a.currentTime;
+  n.master.gain.cancelScheduledValues(t); n.master.gain.setValueAtTime(n.master.gain.value, t);
+  n.master.gain.linearRampToValueAtTime(0, t + 0.5);
+  n.stops.forEach(s => s.stop(t + 0.6));
+}
+
+// Ein Spieluhr-Ton (glockig, klingt sanft aus)
+function musicBox(freq, t, vol = 0.22) {
+  const a = audio(), g = a.createGain();
+  g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(vol, t + 0.008);
+  g.gain.exponentialRampToValueAtTime(0.001, t + 1.6);
+  g.connect(a.destination);
+  [[1, 1], [2.76, 0.35], [5.4, 0.12]].forEach(([mul, v]) => {   // Grundton + Glocken-Obertöne
+    const o = a.createOscillator(), og = a.createGain();
+    o.type = "sine"; o.frequency.value = freq * mul; og.gain.value = v;
+    o.connect(og).connect(g); o.start(t); o.stop(t + 1.7);
+  });
+}
+// Singen: "Alle meine Entchen" (altes Volkslied) als Spieluhr. Onda summt mit dem Mund mit
+// und miaut nur am Ende jeder Zeile einmal sanft.
+async function sing() {
+  const C = 523.25, D = 587.33, E = 659.25, F = 698.46, G = 783.99, A = 880;
+  const q = 0.38, h = 0.76;
+  const tune = [[C,q],[D,q],[E,q],[F,q],[G,h],[G,h,1],
+                [A,q],[A,q],[A,q],[A,q],[G,h+q,1],
+                [A,q],[A,q],[A,q],[A,q],[G,h+q,1],
+                [F,q],[F,q],[F,q],[F,q],[E,h],[E,h],
+                [D,q],[D,q],[D,q],[D,q],[C,h+q,1]];
+  for (const [f, d, miau] of tune) {
+    if (!state.inCall) break;
+    musicBox(f, audio().currentTime);
+    mouth(true); setTimeout(() => mouth(false), d * 450);
+    if (miau) setTimeout(() => { if (state.inCall) { fileOk.miau ? playFile("miau", MIAU_TIEFE, 0.35) : meowSound(1, 0.5); } }, d * 500);
+    await wait(d * 1000);
+  }
+  mouth(false);
+  await wait(400);
+}
+function slurp(dur) {
+  const a = audio(), t = a.currentTime, f = noise(t, dur, 900, 6, 0.35);
+  for (let i = 0; i < dur * 8; i++) f.frequency.setValueAtTime(i % 2 ? 1400 : 700, t + i / 8);
+}
+function gulp() {
+  const a = audio(), t = a.currentTime, o = a.createOscillator(), g = a.createGain();
+  o.frequency.setValueAtTime(320, t); o.frequency.exponentialRampToValueAtTime(110, t + 0.15);
+  g.gain.setValueAtTime(0.5, t); g.gain.exponentialRampToValueAtTime(0.001, t + 0.18);
+  o.connect(g).connect(a.destination); o.start(t); o.stop(t + 0.2);
+}
+function popSound() {
+  const a = audio(), t = a.currentTime, o = a.createOscillator(), g = a.createGain();
+  o.type = "sine"; o.frequency.setValueAtTime(400, t); o.frequency.exponentialRampToValueAtTime(1200, t + 0.12);
+  g.gain.setValueAtTime(0.3, t); g.gain.exponentialRampToValueAtTime(0.001, t + 0.15);
+  o.connect(g).connect(a.destination); o.start(t); o.stop(t + 0.2);
+}
+function ringSound(seconds) {
+  const a = audio(), t = a.currentTime, o = a.createOscillator(), g = a.createGain();
+  o.type = "square"; g.gain.value = 0.08;
+  for (let i = 0; i < seconds * 20; i++) o.frequency.setValueAtTime(i % 2 ? 1300 : 1650, t + i / 20);
+  o.connect(g).connect(a.destination); o.start(t); o.stop(t + seconds);
+}
+
+// ---------- Hilfen ----------
+const wait = ms => new Promise(r => setTimeout(r, ms));
+function toScreen(x, y) {
+  const p = svg.createSVGPoint(); p.x = x; p.y = y;
+  const s = p.matrixTransform(svg.getScreenCTM()); return { x: s.x, y: s.y };
+}
+function fx(text, x, y) {
+  const s = toScreen(x, y), el = document.createElement("div");
+  el.className = "fx"; el.textContent = text;
+  el.style.left = s.x + "px"; el.style.top = s.y + "px"; el.style.setProperty("--dx", (Math.random() * 80 - 40) + "px");
+  document.body.appendChild(el); setTimeout(() => el.remove(), 1400);
+}
+function crumbs(x, y) {
+  const s = toScreen(x, y);
+  for (let i = 0; i < 6; i++) {
+    const c = document.createElement("div"); c.className = "crumb";
+    c.style.left = (s.x + Math.random() * 30 - 15) + "px"; c.style.top = s.y + "px";
+    c.style.setProperty("--dx", (Math.random() * 80 - 40) + "px");
+    document.body.appendChild(c); setTimeout(() => c.remove(), 800);
+  }
+}
+let bubbleTimer = null;
+function bubble(text, ms = 2200) {
+  const b = $("bubble"); b.textContent = text; b.classList.add("show");
+  clearTimeout(bubbleTimer); if (ms) bubbleTimer = setTimeout(() => b.classList.remove("show"), ms);
+}
+function mouth(open) { $("mouthOpen").style.display = open ? "" : "none"; $("mouthClosed").style.display = open ? "none" : ""; }
+function tween(ms, step) {
+  return new Promise(res => {
+    const t0 = performance.now();
+    (function f(now) { const k = Math.min(1, (now - t0) / ms); step(k); k < 1 ? requestAnimationFrame(f) : res(); })(t0);
+  });
+}
+const ease = k => k < .5 ? 2 * k * k : 1 - Math.pow(-2 * k + 2, 2) / 2;
+
+// ---------- Blinzeln und Ohren ----------
+function blink() {
+  const eyes = document.querySelectorAll(".eye");
+  eyes.forEach(e => e.classList.add("closed"));
+  setTimeout(() => eyes.forEach(e => e.classList.remove("closed")), 130);
+  setTimeout(blink, 2000 + Math.random() * 3500);
+}
+function earTwitch() {
+  const ear = Math.random() < .5 ? $("earL") : $("earR");
+  ear.classList.remove("twitch"); void ear.getBBox(); ear.classList.add("twitch");
+  setTimeout(earTwitch, 4000 + Math.random() * 6000);
+}
+
+// ---------- Karotten fressen ----------
+async function eatCarrot() {
+  if (state.busy || state.inCall || state.carrots <= 0) return;
+  state.busy = true; audio();
+  const items = document.querySelectorAll(".carrotItem");
+  const item = items[3 - state.carrots]; state.carrots--;
+  item.style.display = "none";
+  // Karotte fliegt zum Mund
+  const fly = document.createElementNS("http://www.w3.org/2000/svg", "use");
+  fly.setAttribute("href", "#carrot"); fly.setAttribute("width", 34); fly.setAttribute("height", 85);
+  svg.appendChild(fly);
+  const from = { x: 100, y: 560 }, to = { x: 400, y: 232 };
+  mouth(true);
+  await tween(380, k => {
+    const e = ease(k), x = from.x + (to.x - from.x) * e, y = from.y + (to.y - from.y) * e - Math.sin(k * Math.PI) * 80;
+    fly.setAttribute("transform", `translate(${x} ${y}) rotate(${-80 + 80 * e}) scale(${1 - .55 * e}) translate(-17 -80)`);
+  });
+  fly.remove();
+  // Schnell kauen
+  $("head").classList.add("chew");
+  for (let i = 0; i < 10; i++) {
+    mouth(i % 2 === 0); if (i % 2 === 0) { crunch(); crumbs(400, 245); }
+    await wait(95);
+  }
+  mouth(false); $("head").classList.remove("chew");
+  bubble(T("yum")); fx("🥕", 400, 150);
+  state.busy = false;
+  if (state.carrots === 0) setTimeout(refillCarrots, 1500);
+}
+function refillCarrots() {
+  state.carrots = 3; popSound();
+  document.querySelectorAll(".carrotItem").forEach(c => { c.style.display = ""; });
+  const g = $("carrotItems"); g.classList.remove("pop"); void g.getBBox(); g.classList.add("pop");
+}
+
+// ---------- Cola trinken ----------
+const COLA_HOME = { x: 690, y: 466 }, COLA_MOUTH = { x: 422, y: 290 };
+async function drinkCola() {
+  if (state.busy || state.inCall || state.drinks <= 0) return;
+  state.busy = true; audio();
+  const cola = $("cola"), fill = $("colaFill");
+  const lvl0 = (3 - state.drinks) * 33, lvl1 = lvl0 + 33;
+  await tween(450, k => { const e = ease(k);
+    cola.setAttribute("transform", `translate(${COLA_HOME.x + (COLA_MOUTH.x - COLA_HOME.x) * e} ${COLA_HOME.y + (COLA_MOUTH.y - COLA_HOME.y) * e})`); });
+  mouth(true); slurp(1.2);
+  await tween(1200, k => fill.setAttribute("transform", `translate(0 ${lvl0 + (lvl1 - lvl0) * k})`));
+  mouth(false); gulp(); state.drinks--;
+  await tween(450, k => { const e = ease(k);
+    cola.setAttribute("transform", `translate(${COLA_MOUTH.x + (COLA_HOME.x - COLA_MOUTH.x) * e} ${COLA_MOUTH.y + (COLA_HOME.y - COLA_MOUTH.y) * e})`); });
+  bubble(T("drink")); fx("🫧", 400, 150);
+  state.busy = false;
+  if (state.drinks === 0) setTimeout(() => { state.drinks = 3; popSound(); fill.setAttribute("transform", "translate(0 0)"); }, 1500);
+}
+
+// ---------- Bauch: antippen = Miau, streicheln = Schnurren ----------
+let stroke = null, purrTimer = null, heartTimer = null;
+function meow() {
+  if (state.inCall) return;
+  meowSound(); mouth(true); bubble(T("meow"), 1200);
+  setTimeout(() => mouth(false), 650);
+}
+function startPurr() {
+  if (state.purring) return;
+  state.purring = true; purrStart();
+  $("eyes").style.display = "none"; $("happyEyes").style.display = ""; $("head").classList.add("purr");
+}
+function stopPurr() {
+  if (!state.purring) return;
+  state.purring = false; purrStop(); clearInterval(heartTimer);
+  $("eyes").style.display = ""; $("happyEyes").style.display = "none"; $("head").classList.remove("purr");
+}
+$("belly").addEventListener("pointerdown", e => {
+  audio(); stroke = { x: e.clientX, y: e.clientY, moved: 0 };
+  $("belly").setPointerCapture(e.pointerId); clearTimeout(purrTimer);
+});
+$("belly").addEventListener("pointermove", e => {
+  if (!stroke) return;
+  stroke.moved += Math.hypot(e.clientX - stroke.x, e.clientY - stroke.y);
+  stroke.x = e.clientX; stroke.y = e.clientY;
+  if (stroke.moved > 60 && !state.inCall) { startPurr(); clearTimeout(purrTimer); purrTimer = setTimeout(stopPurr, 900); }
+});
+function bellyUp() {
+  if (!stroke) return;
+  if (stroke.moved < 20 && !state.purring) meow();
+  stroke = null; clearTimeout(purrTimer); purrTimer = setTimeout(stopPurr, 700);
+}
+$("belly").addEventListener("pointerup", bellyUp);
+$("belly").addEventListener("pointercancel", bellyUp);
+
+// ---------- Sprachen (Flaggen rechts oben) ----------
+const LANGS = {
+  de: { sr: "de-DE", sets: () => [SAETZE, NICHT_VERSTANDEN],
+        ui: { listen: "Ich höre zu", talk: "Onda spricht", wait: "Moment …", hello: "Sag „Hallo“ zu Onda!",
+              noMic: "Das Mikrofon geht nicht – tippe auf 💬, dann erzählt Onda etwas.", you: "Du",
+              yum: "Mmmh! Lecker!", drink: "Ahhh! Blubber!", meow: "Miau!", bye: "Tschüss!",
+              nice: "Oh, wie ist das schön!", hi: "Hallo! Ich spreche jetzt Deutsch!" } },
+  it: { sr: "it-IT", sets: () => [SAETZE_IT, NICHT_VERSTANDEN_IT],
+        ui: { listen: "Ti ascolto", talk: "Onda parla", wait: "Un attimo …", hello: "Di' „Ciao“ a Onda!",
+              noMic: "Il microfono non funziona – tocca 💬 e Onda racconta qualcosa.", you: "Tu",
+              yum: "Mmmh! Buonissimo!", drink: "Ahhh! Che frizzante!", meow: "Miao!", bye: "Ciao ciao!",
+              nice: "Oh, che bello!", hi: "Ciao! Adesso parlo italiano!" } },
+  en: { sr: "en-GB", sets: () => [SAETZE_EN, NICHT_VERSTANDEN_EN],
+        ui: { listen: "I'm listening", talk: "Onda is talking", wait: "Just a moment …", hello: "Say “Hello” to Onda!",
+              noMic: "The microphone doesn't work – tap 💬 and Onda will tell you something.", you: "You",
+              yum: "Mmmh! Yummy!", drink: "Ahhh! Bubbly!", meow: "Meow!", bye: "Bye-bye!",
+              nice: "Oh, how beautiful!", hi: "Hello! Now I speak English!" } },
+};
+let lang = (() => { try { return localStorage.getItem("onda-lang") || "de"; } catch (e) { return "de"; } })();
+if (!LANGS[lang]) lang = "de";
+const T = k => LANGS[lang].ui[k];
+function showLang() {
+  document.querySelectorAll(".flag").forEach(f => f.classList.toggle("active", f.dataset.lang === lang));
+  document.documentElement.lang = lang;
+}
+function setLang(l) {
+  if (!LANGS[l] || state.inCall || state.busy) return;
+  lang = l; try { localStorage.setItem("onda-lang", l); } catch (e) {}
+  pickVoice(); showLang(); audio(); popSound();
+  speak(T("hi"));
+}
+document.querySelectorAll(".flag").forEach(f => f.addEventListener("click", () => setLang(f.dataset.lang)));
+
+// ---------- Telefon ----------
+const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+let rec = null, recRunning = false, voice = null, speaking = false, lastAnswer = "";
+function pickVoice() {
+  if (!("speechSynthesis" in window)) return;
+  const prefix = LANGS[lang].sr.slice(0, 2);
+  const v = speechSynthesis.getVoices().filter(x => x.lang.toLowerCase().startsWith(prefix));
+  // Am natürlichsten klingen die "Natural"/"Online"-Stimmen (z. B. in Edge), danach Google, dann der Rest
+  const score = x => (/natural/i.test(x.name) ? 100 : 0) + (/online/i.test(x.name) ? 50 : 0) +
+                     (/google/i.test(x.name) ? 30 : 0) + (x.lang === LANGS[lang].sr ? 5 : 0);
+  voice = v.sort((a, b) => score(b) - score(a))[0] || null;
+}
+if ("speechSynthesis" in window) { pickVoice(); speechSynthesis.onvoiceschanged = pickVoice; }
+
+function setStatus(mode) {
+  const s = $("status");
+  s.classList.toggle("listening", mode === "listen");
+  s.classList.toggle("talking", mode === "talk");
+  s.querySelector(".ico").textContent = mode === "talk" ? "💬" : mode === "listen" ? "👂" : "⏳";
+  s.querySelector(".txt").textContent = T(mode === "talk" ? "talk" : mode === "listen" ? "listen" : "wait");
+}
+
+function stopListening() {
+  const r = rec; rec = null; recRunning = false;
+  try { r && r.abort(); } catch (e) {}
+}
+
+function speak(text) {
+  stopListening();                                // Mikrofon aus, solange Onda spricht (kein Echo, keine Wartezeit)
+  bubble(text, 0); speaking = true; lastAnswer = text; if (state.inCall) setStatus("talk");
+  return new Promise(res => {
+    let talk = setInterval(() => mouth($("mouthOpen").style.display === "none"), 150);
+    let finished = false;
+    const done = () => {
+      if (finished) return; finished = true;
+      clearInterval(talk); mouth(false); clearTimeout(safety); speaking = false;
+      setTimeout(() => $("bubble").classList.remove("show"), 1500); res();
+    };
+    const safety = setTimeout(done, 2500 + text.length * 110);
+    if (!("speechSynthesis" in window)) return;
+    speechSynthesis.cancel();
+    const u = new SpeechSynthesisUtterance(text);
+    u.lang = voice ? voice.lang : LANGS[lang].sr; if (voice) u.voice = voice;
+    u.pitch = 1.1; u.rate = 0.95;
+    u.onend = done; u.onerror = done;
+    speechSynthesis.speak(u);
+  });
+}
+
+const norm = s => " " + s.toLowerCase().replace(/ß/g, "ss").replace(/['’´`]/g, "").replace(/[.,!?;:¿¡]/g, " ").replace(/\s+/g, " ") + " ";
+const pickOne = a => typeof a === "function" ? a() : Array.isArray(a) ? a[Math.floor(Math.random() * a.length)] : a;
+function findAnswer(said) {
+  const [saetze, nichtVerstanden] = LANGS[lang].sets();
+  const t = norm(said);
+  for (const [words, answer, action] of saetze) {
+    for (let w of words.split("|")) {
+      const whole = w.startsWith("=") || w.trim().length <= 3;
+      w = norm(w.replace(/^=/, "")).trim();
+      if (whole ? t.includes(" " + w + " ") : t.includes(w)) return { answer: pickOne(answer), action };
+    }
+  }
+  return { answer: pickOne(nichtVerstanden) };
+}
+// Hat das Mikrofon nur Ondas eigene Stimme gehört?
+function isEcho(said) {
+  const a = norm(lastAnswer).split(" ").filter(Boolean), s = norm(said).split(" ").filter(Boolean);
+  if (!s.length || !a.length) return false;
+  return s.filter(w => a.includes(w)).length / s.length >= 0.7;
+}
+
+let replying = false;
+async function reply(said) {
+  if (replying) return; replying = true;
+  $("heard").textContent = T("you") + ": " + said;
+  const { answer, action } = findAnswer(said);
+  await speak(answer);
+  if (state.inCall && action === "singen") { speaking = true; setStatus("talk"); await sing(); speaking = false; }
+  replying = false;
+  if (state.inCall && action === "auflegen") { endCall(); return; }
+  startListening();                               // sofort wieder zuhören
+}
+
+// Zuhören: ein Satz nach dem anderen. Über Start.bat merkt sich der Browser die Erlaubnis, er fragt also nicht jedes Mal.
+function startListening() {
+  if (!state.inCall || state.noMic || recRunning || speaking || replying) return;
+  if (!SR) { noMicMode(); return; }
+  const r = new SR(); rec = r; recRunning = true;
+  r.lang = LANGS[lang].sr; r.continuous = false; r.interimResults = false; r.maxAlternatives = 1;
+  let got = false;
+  r.onstart = () => { if (rec === r && !speaking) setStatus("listen"); };
+  r.onresult = ev => {
+    if (rec !== r) return;
+    const said = (ev.results[0] && ev.results[0][0].transcript || "").trim();
+    if (!said || speaking || replying || isEcho(said)) return;
+    got = true; setStatus("wait"); reply(said);
+  };
+  r.onerror = ev => {
+    if (ev.error === "not-allowed" || ev.error === "service-not-allowed" || ev.error === "audio-capture") noMicMode();
+  };
+  r.onend = () => {
+    if (rec !== r) return;
+    recRunning = false; rec = null;
+    if (!got) setTimeout(startListening, 100);     // nichts gehört (Stille): gleich weiter zuhören
+  };
+  try { r.start(); } catch (e) { recRunning = false; rec = null; }
+}
+// Sicherheitsnetz: falls das Zuhören hängen bleibt
+setInterval(() => { if (state.inCall && !recRunning && !speaking && !replying && !state.noMic && SR) startListening(); }, 2000);
+
+function noMicMode() {
+  state.noMic = true; stopListening();
+  $("status").style.display = "none"; $("micBtn").classList.add("show");
+  $("heard").textContent = T("noMic");
+}
+
+async function startCall() {
+  if (state.busy || state.inCall) return;
+  state.busy = true; audio(); stopPurr();
+  const ph = $("phoneFloor"); ph.classList.remove("hint"); ph.classList.add("ring");
+  ringSound(0.5); await wait(600);              // kurz klingeln, dann nimmt Onda schnell ab
+  ph.classList.remove("ring"); ph.style.display = "none";
+  $("phoneArm").style.display = ""; $("head").classList.add("phone");
+  state.inCall = true; state.busy = false; state.noMic = false;
+  $("status").style.display = ""; $("micBtn").classList.remove("show");
+  $("callBar").classList.add("show"); setStatus("listen");
+  $("heard").textContent = SR ? T("hello") : "";
+  if (SR) startListening(); else noMicMode();
+}
+function endCall() {
+  state.inCall = false; stopListening();
+  mouth(false); $("callBar").classList.remove("show"); $("heard").textContent = "";
+  $("phoneArm").style.display = "none"; $("head").classList.remove("phone");
+  const ph = $("phoneFloor"); ph.style.display = ""; ph.classList.add("hint");
+}
+$("hangUp").addEventListener("click", () => { endCall(); speak(T("bye")); });
+$("micBtn").addEventListener("click", async () => {
+  if (!state.inCall || speaking) return;
+  const saetze = LANGS[lang].sets()[0];
+  const pick = saetze[Math.floor(Math.random() * (saetze.length - 20)) + 10];
+  await speak(pickOne(pick[1]));
+});
+
+// ---------- Bilder speichern (im Browser, bleiben für immer) ----------
+const DB = {
+  db: null, mem: [],
+  open() {
+    return new Promise(res => {
+      try {
+        const r = indexedDB.open("onda", 1);
+        r.onupgradeneeded = () => r.result.createObjectStore("bilder", { keyPath: "id", autoIncrement: true });
+        r.onsuccess = () => { this.db = r.result; res(); };
+        r.onerror = () => res();
+      } catch (e) { res(); }
+    });
+  },
+  all() {
+    if (!this.db) return Promise.resolve(this.mem.slice());
+    return new Promise(res => {
+      const q = this.db.transaction("bilder").objectStore("bilder").getAll();
+      q.onsuccess = () => res(q.result || []); q.onerror = () => res([]);
+    });
+  },
+  add(data) {
+    const item = { data, time: Date.now() };
+    if (!this.db) { item.id = this.mem.length + 1; this.mem.push(item); return Promise.resolve(); }
+    return new Promise(res => {
+      const tx = this.db.transaction("bilder", "readwrite");
+      tx.objectStore("bilder").add(item); tx.oncomplete = res; tx.onerror = res;
+    });
+  },
+};
+let bilder = [];   // alle Bilder, das älteste zuerst
+
+// Plätze an der Wand (die 6 neuesten Bilder): links 4, rechts unter den Flaggen 2
+const SLOTS = [[150, 60], [40, 60], [150, 168], [40, 168], [705, 110], [600, 110]];
+const FRAME_W = 96, FRAME_H = 76;
+const NS = "http://www.w3.org/2000/svg";
+function renderGallery() {
+  const g = $("gallery"); g.innerHTML = "";
+  const newest = bilder.slice(-SLOTS.length).reverse();
+  newest.forEach((b, i) => {
+    const [x, y] = SLOTS[i];
+    const fr = document.createElementNS(NS, "g"); fr.setAttribute("class", "tap");
+    fr.innerHTML = `
+      <path d="M${x + FRAME_W / 2} ${y - 16} L${x + 14} ${y} M${x + FRAME_W / 2} ${y - 16} L${x + FRAME_W - 14} ${y}" stroke="#8a5a2e" stroke-width="2"/>
+      <circle cx="${x + FRAME_W / 2}" cy="${y - 16}" r="3.5" fill="#666"/>
+      <rect x="${x}" y="${y}" width="${FRAME_W}" height="${FRAME_H}" rx="4" fill="#c98a4e" stroke="#8a5a2e" stroke-width="2" filter="url(#shadow)"/>
+      <rect x="${x + 6}" y="${y + 6}" width="${FRAME_W - 12}" height="${FRAME_H - 12}" fill="#fff"/>
+      <image href="${b.data}" x="${x + 6}" y="${y + 6}" width="${FRAME_W - 12}" height="${FRAME_H - 12}" preserveAspectRatio="xMidYMid slice"/>`;
+    fr.addEventListener("click", () => openViewer(bilder.indexOf(b)));
+    g.appendChild(fr);
+  });
+}
+
+// ---------- Malen ----------
+const FARBEN = [["Lila", "#8e24aa"], ["Orange", "#fb8c00"], ["Grün", "#43a047"], ["Rot", "#e53935"], ["Braun", "#795548"],
+                ["Schwarz", "#222222"], ["Pink", "#ec407a"], ["Blau", "#1e88e5"], ["Gelb", "#fdd835"]];
+const paper = $("paper"), pctx = paper.getContext("2d");
+let penColor = FARBEN[0][1], erasing = false, drawn = false, drawing = null;
+FARBEN.forEach(([name, col], i) => {
+  const b = document.createElement("button"); b.className = "crayon" + (i === 0 ? " on" : "");
+  b.title = name; b.style.background = col;
+  b.addEventListener("click", () => {
+    penColor = col; erasing = false; $("eraser").classList.remove("on");
+    document.querySelectorAll(".crayon").forEach(c => c.classList.toggle("on", c === b));
+  });
+  $("palette").appendChild(b);
+});
+$("eraser").addEventListener("click", () => {
+  erasing = true; $("eraser").classList.add("on");
+  document.querySelectorAll(".crayon").forEach(c => c.classList.remove("on"));
+});
+function paperPos(e) {
+  const r = paper.getBoundingClientRect();
+  return { x: (e.clientX - r.left) * paper.width / r.width, y: (e.clientY - r.top) * paper.height / r.height };
+}
+paper.addEventListener("pointerdown", e => {
+  paper.setPointerCapture(e.pointerId); drawing = paperPos(e);
+  pctx.beginPath(); pctx.fillStyle = erasing ? "#fff" : penColor;
+  pctx.arc(drawing.x, drawing.y, (erasing ? 28 : 7) / 2 + 1, 0, Math.PI * 2); pctx.fill();
+  if (!erasing) drawn = true;
+});
+paper.addEventListener("pointermove", e => {
+  if (!drawing) return;
+  const p = paperPos(e);
+  pctx.strokeStyle = erasing ? "#fff" : penColor; pctx.lineWidth = erasing ? 30 : 9;
+  pctx.lineCap = "round"; pctx.lineJoin = "round";
+  pctx.beginPath(); pctx.moveTo(drawing.x, drawing.y); pctx.lineTo(p.x, p.y); pctx.stroke();
+  drawing = p; if (!erasing) drawn = true;
+});
+["pointerup", "pointercancel"].forEach(ev => paper.addEventListener(ev, () => { drawing = null; }));
+
+function openPaint() {
+  if (state.busy || state.inCall) return;
+  audio(); stopPurr();
+  pctx.fillStyle = "#fff"; pctx.fillRect(0, 0, paper.width, paper.height); drawn = false;
+  $("paperFloor").style.display = "none";
+  $("drawOverlay").classList.add("show"); popSound();
+}
+function closePaint() {
+  $("drawOverlay").classList.remove("show"); $("paperFloor").style.display = "";
+}
+async function finishPaint() {
+  closePaint();
+  if (!drawn) return;
+  // Bild verkleinern und speichern
+  const small = document.createElement("canvas"); small.width = 400; small.height = 300;
+  small.getContext("2d").drawImage(paper, 0, 0, 400, 300);
+  const data = small.toDataURL("image/jpeg", 0.85);
+  await DB.add(data);
+  bilder = await DB.all();
+  // Onda freut sich und hängt das Bild an die Wand
+  const fly = document.createElementNS(NS, "image");
+  fly.setAttribute("href", data); fly.setAttribute("width", 160); fly.setAttribute("height", 120);
+  svg.appendChild(fly);
+  const [tx, ty] = SLOTS[0];
+  speak(T("nice")); fx("⭐", 400, 160);
+  await tween(300, k => fly.setAttribute("transform", `translate(${320} ${300 - 40 * k}) scale(${0.5 + 0.5 * k})`));
+  await wait(900);
+  await tween(700, k => { const e = ease(k);
+    fly.setAttribute("transform", `translate(${320 + (tx + 6 - 320) * e} ${260 + (ty + 6 - 260) * e}) scale(${1 - (1 - (FRAME_W - 12) / 160) * e})`); });
+  fly.remove(); renderGallery(); popSound();
+}
+$("paintDone").addEventListener("click", finishPaint);
+$("paintClose").addEventListener("click", closePaint);
+
+// ---------- Bildermappe ----------
+let viewIdx = 0;
+function openViewer(i) {
+  if (state.inCall) return;
+  if (!bilder.length) { bubble("🖼️ ?", 1200); return; }
+  viewIdx = (i == null || i < 0) ? bilder.length - 1 : i;
+  showView(); $("viewOverlay").classList.add("show"); popSound();
+}
+function showView() {
+  $("viewImg").src = bilder[viewIdx].data;
+  $("viewCount").textContent = (viewIdx + 1) + " / " + bilder.length;
+  $("viewPrev").style.visibility = viewIdx > 0 ? "visible" : "hidden";
+  $("viewNext").style.visibility = viewIdx < bilder.length - 1 ? "visible" : "hidden";
+}
+$("viewPrev").addEventListener("click", e => { e.stopPropagation(); if (viewIdx > 0) { viewIdx--; showView(); } });
+$("viewNext").addEventListener("click", e => { e.stopPropagation(); if (viewIdx < bilder.length - 1) { viewIdx++; showView(); } });
+$("viewImg").addEventListener("click", e => e.stopPropagation());
+$("viewClose").addEventListener("click", () => $("viewOverlay").classList.remove("show"));
+$("viewOverlay").addEventListener("click", () => $("viewOverlay").classList.remove("show"));   // neben das Bild tippen = zu
+
+DB.open().then(() => DB.all()).then(b => { bilder = b; renderGallery(); });
+
+// ---------- Klicks ----------
+$("carrots").addEventListener("click", eatCarrot);
+$("cola").addEventListener("click", drinkCola);
+$("phoneFloor").addEventListener("click", startCall);
+$("paperFloor").addEventListener("click", openPaint);
+$("folder").addEventListener("click", () => openViewer());
+showLang();
+
+setTimeout(blink, 1500);
+setTimeout(earTwitch, 3000);
+</script>
+</body>
+</html>

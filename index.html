@@ -1274,8 +1274,7 @@ async function fallAsleep(quiet) {
 }
 function wakeUp() {
   state.sleeping = false; nap.sleepUntil = 0; nap.played = 0; saveNap();
-  sleepLook(false);
-  meowSound(); speak(T("awake")); fx("☀️", 400, 120);
+  sleepLook(false);   // still aufwachen: kein Ton, keine Ansage
 }
 // Solange Onda schläft, kann man nichts anklicken – nur „Pssst!“
 let shhAt = 0;

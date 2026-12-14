@@ -119,6 +119,30 @@
   #viewRow { display: flex; align-items: center; gap: 3vmin; }
   .arrow { background: #fff; }
   #viewCount { color: #fff; font-size: clamp(16px, 3vmin, 26px); }
+  #viewImg { touch-action: none; cursor: grab; transition: transform .25s, opacity .25s; }
+  #viewImg.dragging { transition: none; cursor: grabbing; }
+  #toWall { background: #ffe082; animation: nudge 1.4s ease-in-out infinite; }
+  @keyframes nudge { 50% { transform: translateY(-8px); } }
+  #viewEmpty { color: #fff; font-size: clamp(22px, 5vmin, 40px); display: none; }
+
+  /* Bilder an der Wand: angetippt = ausgewählt (wackelt, gelber Rand) */
+  .pic .selRing { opacity: 0; }
+  .pic.picked .selRing { opacity: 1; }
+  .pic.picked { transform-box: fill-box; transform-origin: center top; animation: wiggle .5s ease-in-out infinite; }
+  @keyframes wiggle { 0%,100% { transform: rotate(-3deg); } 50% { transform: rotate(3deg); } }
+  #folder.hasPicks { transform-box: fill-box; transform-origin: center; animation: hint .9s ease-in-out infinite; }
+
+  /* Onda schläft */
+  #clock { display: none; }
+  body.sleeping #clock { display: inline; }
+  body.sleeping .hint { animation: none; }
+  body.sleeping #head { transform: translateY(10px) rotate(-7deg); }
+  body.sleeping #tail { animation-duration: 9s; }
+  body.sleeping #bodyAll { animation-duration: 6s; }
+  .zzz { position: fixed; pointer-events: none; z-index: 4; font-weight: bold; color: #5c6f84;
+    font-size: clamp(22px, 5vmin, 44px); animation: zzz 3s ease-out forwards; }
+  @keyframes zzz { from { opacity: 0; transform: translate(0,0) scale(.5); } 20% { opacity: 1; }
+    to { opacity: 0; transform: translate(60px,-130px) scale(1.3); } }
 </style>
 </head>
 <body>
@@ -238,6 +262,24 @@
     </g>
   </g>
 
+  <!-- Uhr neben Onda (nur wenn sie schläft): der rote Teil wird immer kleiner, bis sie aufwacht -->
+  <g id="clock">
+    <path d="M664 236 l -14 -18 M736 236 l 14 -18" stroke="#8a5a2e" stroke-width="7" stroke-linecap="round"/>
+    <circle cx="650" cy="216" r="13" fill="#e53935" stroke="#8a5a2e" stroke-width="3"/>
+    <circle cx="750" cy="216" r="13" fill="#e53935" stroke="#8a5a2e" stroke-width="3"/>
+    <circle cx="700" cy="290" r="62" fill="#e53935" stroke="#8a5a2e" stroke-width="4" filter="url(#shadow)"/>
+    <circle cx="700" cy="290" r="52" fill="#fff"/>
+    <path id="clockPie" d="" fill="#ff8a80"/>
+    <g stroke="#3a2a22" stroke-width="3" stroke-linecap="round">
+      <path d="M700 242 v8 M700 330 v8 M652 290 h8 M740 290 h8"/>
+    </g>
+    <line id="clockHand" x1="700" y1="290" x2="700" y2="248" stroke="#3a2a22" stroke-width="5" stroke-linecap="round"/>
+    <circle cx="700" cy="290" r="6" fill="#3a2a22"/>
+    <rect x="652" y="362" width="96" height="34" rx="17" fill="#fff6e6" stroke="#8a5a2e" stroke-width="3"/>
+    <text id="clockText" x="700" y="387" text-anchor="middle" font-size="24" font-weight="bold" fill="#3a2a22"
+          font-family="Comic Sans MS, Segoe UI, sans-serif">30:00</text>
+  </g>
+
   <!-- Stuhl, hinterer Teil -->
   <g filter="url(#shadow)">
     <rect x="268" y="300" width="16" height="260" fill="url(#gWoodDark)"/>
@@ -318,6 +360,9 @@
       </g>
       <g id="happyEyes" style="display:none" stroke="#3a2a22" stroke-width="5" fill="none" stroke-linecap="round">
         <path d="M342 182 Q 360 160 378 182"/><path d="M422 182 Q 440 160 458 182"/>
+      </g>
+      <g id="sleepEyes" style="display:none" stroke="#3a2a22" stroke-width="5" fill="none" stroke-linecap="round">
+        <path d="M342 176 Q 360 192 378 176"/><path d="M422 176 Q 440 192 458 176"/>
       </g>
       <!-- Nase -->
       <path d="M389 204 Q 400 200 411 204 Q 408 212 400 216 Q 392 212 389 204 Z" fill="#f29aa8" stroke="#c76b7b" stroke-width="1.5"/>
@@ -435,11 +480,13 @@
 <!-- Bildermappe -->
 <div id="viewOverlay" class="overlay">
   <button id="viewClose" class="bigBtn closeX" title="Zumachen">✖</button>
+  <button id="toWall" class="bigBtn" title="Bild wieder an die Wand hängen">⬆ 🖼️</button>
   <div id="viewRow">
     <button id="viewPrev" class="bigBtn arrow">⬅</button>
-    <img id="viewImg" alt="">
+    <img id="viewImg" alt="" draggable="false">
     <button id="viewNext" class="bigBtn arrow">➡</button>
   </div>
+  <div id="viewEmpty">📂</div>
   <div id="viewCount"></div>
 </div>
 <div id="heard"></div>
@@ -756,17 +803,26 @@ const LANGS = {
         ui: { listen: "Ich höre zu", talk: "Onda spricht", wait: "Moment …", hello: "Sag „Hallo“ zu Onda!",
               noMic: "Das Mikrofon geht nicht – tippe auf 💬, dann erzählt Onda etwas.", you: "Du",
               yum: "Mmmh! Lecker!", drink: "Ahhh! Blubber!", meow: "Miau!", bye: "Tschüss!",
-              nice: "Oh, wie ist das schön!", hi: "Hallo! Ich spreche jetzt Deutsch!" } },
+              nice: "Oh, wie ist das schön!", hi: "Hallo! Ich spreche jetzt Deutsch!",
+              folder: "Ab in die Mappe!", wall: "Das hänge ich wieder auf!",
+              sleepy: "Uaaah … ich bin so müde. Ich schlafe jetzt ein bisschen. Gute Nacht!",
+              shh: "Pssst … Onda schläft! 😴", awake: "Ich bin wieder wach! Komm, wir spielen!" } },
   it: { sr: "it-IT", sets: () => [SAETZE_IT, NICHT_VERSTANDEN_IT],
         ui: { listen: "Ti ascolto", talk: "Onda parla", wait: "Un attimo …", hello: "Di' „Ciao“ a Onda!",
               noMic: "Il microfono non funziona – tocca 💬 e Onda racconta qualcosa.", you: "Tu",
               yum: "Mmmh! Buonissimo!", drink: "Ahhh! Che frizzante!", meow: "Miao!", bye: "Ciao ciao!",
-              nice: "Oh, che bello!", hi: "Ciao! Adesso parlo italiano!" } },
+              nice: "Oh, che bello!", hi: "Ciao! Adesso parlo italiano!",
+              folder: "Dentro la cartella!", wall: "Lo riappendo al muro!",
+              sleepy: "Uaaah … ho tanto sonno. Adesso dormo un pochino. Buonanotte!",
+              shh: "Sssh … Onda dorme! 😴", awake: "Sono di nuovo sveglia! Dai, giochiamo!" } },
   en: { sr: "en-GB", sets: () => [SAETZE_EN, NICHT_VERSTANDEN_EN],
         ui: { listen: "I'm listening", talk: "Onda is talking", wait: "Just a moment …", hello: "Say “Hello” to Onda!",
               noMic: "The microphone doesn't work – tap 💬 and Onda will tell you something.", you: "You",
               yum: "Mmmh! Yummy!", drink: "Ahhh! Bubbly!", meow: "Meow!", bye: "Bye-bye!",
-              nice: "Oh, how beautiful!", hi: "Hello! Now I speak English!" } },
+              nice: "Oh, how beautiful!", hi: "Hello! Now I speak English!",
+              folder: "Into the folder!", wall: "I'll hang it up again!",
+              sleepy: "Yaaawn … I'm so tired. I'll sleep for a little while. Good night!",
+              shh: "Shhh … Onda is sleeping! 😴", awake: "I'm awake again! Come on, let's play!" } },
 };
 let lang = (() => { try { return localStorage.getItem("onda-lang") || "de"; } catch (e) { return "de"; } })();
 if (!LANGS[lang]) lang = "de";
@@ -946,37 +1002,86 @@ const DB = {
     });
   },
   add(data) {
-    const item = { data, time: Date.now() };
+    const t = Date.now(), item = { data, time: t, wallTime: t, mappe: false };
     if (!this.db) { item.id = this.mem.length + 1; this.mem.push(item); return Promise.resolve(); }
     return new Promise(res => {
       const tx = this.db.transaction("bilder", "readwrite");
       tx.objectStore("bilder").add(item); tx.oncomplete = res; tx.onerror = res;
     });
   },
+  put(item) {
+    if (!this.db) return Promise.resolve();
+    return new Promise(res => {
+      const tx = this.db.transaction("bilder", "readwrite");
+      tx.objectStore("bilder").put(item); tx.oncomplete = res; tx.onerror = res;
+    });
+  },
 };
 let bilder = [];   // alle Bilder, das älteste zuerst
+const picks = new Set();   // an der Wand angetippte Bilder (kommen in die Mappe)
 
-// Plätze an der Wand (die 6 neuesten Bilder): links 4, rechts unter den Flaggen 2
+// Jedes Bild hängt entweder an der Wand oder liegt in der Mappe.
+const wallTime = b => b.wallTime || b.time;
+const wallPics = () => bilder.filter(b => !b.mappe).sort((a, b) => wallTime(b) - wallTime(a));   // neuestes zuerst
+const folderPics = () => bilder.filter(b => b.mappe);
+// Ist die Wand zu voll, kommen die ältesten Wandbilder von selbst in die Mappe
+async function tidyWall() {
+  for (const b of wallPics().slice(SLOTS.length)) { b.mappe = true; await DB.put(b); }
+}
+
+// Plätze an der Wand (6 Bilder): links 4, rechts unter den Flaggen 2
 const SLOTS = [[150, 60], [40, 60], [150, 168], [40, 168], [705, 110], [600, 110]];
 const FRAME_W = 96, FRAME_H = 76;
 const NS = "http://www.w3.org/2000/svg";
 function renderGallery() {
   const g = $("gallery"); g.innerHTML = "";
-  const newest = bilder.slice(-SLOTS.length).reverse();
-  newest.forEach((b, i) => {
+  wallPics().slice(0, SLOTS.length).forEach((b, i) => {
     const [x, y] = SLOTS[i];
-    const fr = document.createElementNS(NS, "g"); fr.setAttribute("class", "tap");
+    const fr = document.createElementNS(NS, "g");
+    fr.setAttribute("class", "tap pic" + (picks.has(b.id) ? " picked" : ""));
     fr.innerHTML = `
       <path d="M${x + FRAME_W / 2} ${y - 16} L${x + 14} ${y} M${x + FRAME_W / 2} ${y - 16} L${x + FRAME_W - 14} ${y}" stroke="#8a5a2e" stroke-width="2"/>
       <circle cx="${x + FRAME_W / 2}" cy="${y - 16}" r="3.5" fill="#666"/>
+      <rect class="selRing" x="${x - 6}" y="${y - 6}" width="${FRAME_W + 12}" height="${FRAME_H + 12}" rx="8" fill="#ffe082" stroke="#f9a825" stroke-width="3"/>
       <rect x="${x}" y="${y}" width="${FRAME_W}" height="${FRAME_H}" rx="4" fill="#c98a4e" stroke="#8a5a2e" stroke-width="2" filter="url(#shadow)"/>
       <rect x="${x + 6}" y="${y + 6}" width="${FRAME_W - 12}" height="${FRAME_H - 12}" fill="#fff"/>
       <image href="${b.data}" x="${x + 6}" y="${y + 6}" width="${FRAME_W - 12}" height="${FRAME_H - 12}" preserveAspectRatio="xMidYMid slice"/>`;
-    fr.addEventListener("click", () => openViewer(bilder.indexOf(b)));
+    // Antippen = auswählen (nochmals antippen = doch nicht)
+    fr.addEventListener("click", () => {
+      if (state.busy || state.inCall) return;
+      audio(); popSound();
+      picks.has(b.id) ? picks.delete(b.id) : picks.add(b.id);
+      fr.classList.toggle("picked", picks.has(b.id));
+      $("folder").classList.toggle("hasPicks", picks.size > 0);
+    });
     g.appendChild(fr);
   });
+  $("folder").classList.toggle("hasPicks", picks.size > 0);
 }
 
+// Ausgewählte Bilder fliegen in die Mappe
+async function putInFolder() {
+  if (state.busy) return;
+  state.busy = true;
+  const wall = wallPics().slice(0, SLOTS.length);
+  const go = wall.map((b, i) => [b, SLOTS[i]]).filter(([b]) => picks.has(b.id));
+  picks.clear();
+  go.forEach(([b]) => { b.mappe = true; });
+  renderGallery();
+  bubble(T("folder"), 1500);
+  await Promise.all(go.map(([b, [x, y]], n) => {
+    const fly = document.createElementNS(NS, "image");
+    fly.setAttribute("href", b.data); fly.setAttribute("width", FRAME_W - 12); fly.setAttribute("height", FRAME_H - 12);
+    svg.appendChild(fly);
+    const sx = x + 6, sy = y + 6, ex = 466, ey = 600;
+    return wait(n * 120).then(() => tween(650, k => { const e = ease(k);
+      fly.setAttribute("transform", `translate(${sx + (ex - sx) * e} ${sy + (ey - sy) * e - Math.sin(k * Math.PI) * 60}) scale(${1 - .6 * e})`);
+    })).then(() => { fly.remove(); popSound(); });
+  }));
+  for (const [b] of go) await DB.put(b);
+  const f = $("folder"); f.classList.remove("pop"); void f.getBBox(); f.classList.add("pop");
+  state.busy = false;
+}
 // ---------- Malen ----------
 const FARBEN = [["Lila", "#8e24aa"], ["Orange", "#fb8c00"], ["Grün", "#43a047"], ["Rot", "#e53935"], ["Braun", "#795548"],
                 ["Schwarz", "#222222"], ["Pink", "#ec407a"], ["Blau", "#1e88e5"], ["Gelb", "#fdd835"]];
@@ -1034,6 +1139,7 @@ async function finishPaint() {
   const data = small.toDataURL("image/jpeg", 0.85);
   await DB.add(data);
   bilder = await DB.all();
+  await tidyWall();
   // Onda freut sich und hängt das Bild an die Wand
   const fly = document.createElementNS(NS, "image");
   fly.setAttribute("href", data); fly.setAttribute("width", 160); fly.setAttribute("height", 120);
@@ -1050,33 +1156,157 @@ $("paintDone").addEventListener("click", finishPaint);
 $("paintClose").addEventListener("click", closePaint);
 
 // ---------- Bildermappe ----------
+// Mappe antippen: sind Bilder ausgewählt, kommen sie hinein. Sonst geht die Mappe auf.
+// In der offenen Mappe: Bild mit dem Finger/der Maus nach oben schieben = wieder an die Wand.
 let viewIdx = 0;
-function openViewer(i) {
-  if (state.inCall) return;
-  if (!bilder.length) { bubble("🖼️ ?", 1200); return; }
-  viewIdx = (i == null || i < 0) ? bilder.length - 1 : i;
+function folderClick() {
+  if (state.inCall || state.busy) return;
+  audio();
+  if (picks.size) { putInFolder(); return; }
+  openViewer();
+}
+function openViewer() {
+  if (!folderPics().length) {
+    bubble("📂 ?", 1200);
+    const f = $("folder"); f.classList.remove("pop"); void f.getBBox(); f.classList.add("pop");
+    return;
+  }
+  viewIdx = folderPics().length - 1;
   showView(); $("viewOverlay").classList.add("show"); popSound();
 }
+function closeViewer() { $("viewOverlay").classList.remove("show"); }
 function showView() {
-  $("viewImg").src = bilder[viewIdx].data;
-  $("viewCount").textContent = (viewIdx + 1) + " / " + bilder.length;
+  const list = folderPics();
+  if (!list.length) { closeViewer(); return; }
+  viewIdx = Math.max(0, Math.min(viewIdx, list.length - 1));
+  const img = $("viewImg");
+  img.style.transform = ""; img.style.opacity = "";
+  img.src = list[viewIdx].data;
+  $("viewCount").textContent = (viewIdx + 1) + " / " + list.length;
   $("viewPrev").style.visibility = viewIdx > 0 ? "visible" : "hidden";
-  $("viewNext").style.visibility = viewIdx < bilder.length - 1 ? "visible" : "hidden";
+  $("viewNext").style.visibility = viewIdx < list.length - 1 ? "visible" : "hidden";
 }
+async function hangOnWall() {
+  const b = folderPics()[viewIdx]; if (!b) return;
+  const img = $("viewImg");
+  img.classList.remove("dragging");
+  img.style.transform = "translateY(-110vh)"; img.style.opacity = "0";
+  b.mappe = false; b.wallTime = Date.now();
+  await DB.put(b); await tidyWall();
+  renderGallery(); popSound(); bubble(T("wall"), 1500);
+  await wait(280);
+  showView();
+}
+let drag = null;
+$("viewImg").addEventListener("pointerdown", e => {
+  e.preventDefault(); $("viewImg").setPointerCapture(e.pointerId);
+  drag = { y: e.clientY, dy: 0 }; $("viewImg").classList.add("dragging");
+});
+$("viewImg").addEventListener("pointermove", e => {
+  if (!drag) return;
+  drag.dy = Math.min(0, e.clientY - drag.y);
+  $("viewImg").style.transform = `translateY(${drag.dy}px)`;
+});
+function dragEnd() {
+  if (!drag) return;
+  const up = drag.dy < -Math.min(120, innerHeight * 0.12); drag = null;
+  if (up) hangOnWall();
+  else { $("viewImg").classList.remove("dragging"); $("viewImg").style.transform = ""; }
+}
+$("viewImg").addEventListener("pointerup", dragEnd);
+$("viewImg").addEventListener("pointercancel", dragEnd);
+$("toWall").addEventListener("click", e => { e.stopPropagation(); hangOnWall(); });
 $("viewPrev").addEventListener("click", e => { e.stopPropagation(); if (viewIdx > 0) { viewIdx--; showView(); } });
-$("viewNext").addEventListener("click", e => { e.stopPropagation(); if (viewIdx < bilder.length - 1) { viewIdx++; showView(); } });
+$("viewNext").addEventListener("click", e => { e.stopPropagation(); if (viewIdx < folderPics().length - 1) { viewIdx++; showView(); } });
 $("viewImg").addEventListener("click", e => e.stopPropagation());
-$("viewClose").addEventListener("click", () => $("viewOverlay").classList.remove("show"));
-$("viewOverlay").addEventListener("click", () => $("viewOverlay").classList.remove("show"));   // neben das Bild tippen = zu
+$("viewClose").addEventListener("click", closeViewer);
+$("viewOverlay").addEventListener("click", closeViewer);   // neben das Bild tippen = zu
 
-DB.open().then(() => DB.all()).then(b => { bilder = b; renderGallery(); });
+DB.open().then(() => DB.all()).then(async b => { bilder = b; await tidyWall(); renderGallery(); });
+// ---------- Onda schläft: 15 Minuten spielen, dann 30 Minuten schlafen (mit Uhr) ----------
+// Die Zeit wird im Browser gemerkt: neu laden oder App schliessen weckt Onda nicht auf.
+// Zum Ausprobieren: Adresse mit ?schnell am Ende öffnen (20 Sekunden spielen, 20 Sekunden schlafen).
+const FAST = /schnell/.test(location.search);
+const PLAY_MS = FAST ? 20e3 : 15 * 60e3, SLEEP_MS = FAST ? 20e3 : 30 * 60e3;
+const nap = (() => {
+  let s = {};
+  try { s = JSON.parse(localStorage.getItem("onda-schlaf") || "{}"); } catch (e) {}
+  const now = Date.now();
+  s.played = s.played || 0; s.sleepUntil = s.sleepUntil || 0;
+  if (s.sleepUntil > now + SLEEP_MS) s.sleepUntil = now + SLEEP_MS;          // z. B. nach Wechsel von ?schnell
+  if (!s.sleepUntil && now - (s.last || 0) > SLEEP_MS) s.played = 0;        // lange Pause = ausgeruht
+  s.last = now;
+  return s;
+})();
+function saveNap() { try { localStorage.setItem("onda-schlaf", JSON.stringify(nap)); } catch (e) {} }
+
+let zzzTimer = null;
+function zzz() {
+  const s = toScreen(445, 130), el = document.createElement("div");
+  el.className = "zzz"; el.textContent = Math.random() < .5 ? "Z" : "z";
+  el.style.left = s.x + "px"; el.style.top = s.y + "px";
+  document.body.appendChild(el); setTimeout(() => el.remove(), 3100);
+}
+function sleepLook(on) {
+  document.body.classList.toggle("sleeping", on);
+  $("eyes").style.display = on ? "none" : "";
+  $("sleepEyes").style.display = on ? "" : "none";
+  clearInterval(zzzTimer); if (on) { zzz(); zzzTimer = setInterval(zzz, 1500); }
+}
+function drawClock() {
+  const left = Math.max(0, nap.sleepUntil - Date.now()), f = Math.min(1, left / SLEEP_MS);
+  const a = f * 2 * Math.PI, r = 50, cx = 700, cy = 290;
+  const x = cx + r * Math.sin(a), y = cy - r * Math.cos(a);
+  $("clockPie").setAttribute("d", f >= 0.999 ? `M${cx} ${cy - r} A${r} ${r} 0 1 1 ${cx - 0.01} ${cy - r} Z`
+    : f <= 0 ? "" : `M${cx} ${cy} L${cx} ${cy - r} A${r} ${r} 0 ${f > .5 ? 1 : 0} 1 ${x} ${y} Z`);
+  $("clockHand").setAttribute("x2", cx + 42 * Math.sin(a)); $("clockHand").setAttribute("y2", cy - 42 * Math.cos(a));
+  const sec = Math.ceil(left / 1000);
+  $("clockText").textContent = Math.floor(sec / 60) + ":" + String(sec % 60).padStart(2, "0");
+}
+async function fallAsleep(quiet) {
+  state.sleeping = true;
+  if (state.inCall) endCall();
+  closeViewer(); stopPurr(); picks.clear(); renderGallery();
+  if (!nap.sleepUntil) { nap.sleepUntil = Date.now() + SLEEP_MS; saveNap(); }
+  drawClock();
+  if (!quiet) { mouth(true); await wait(700); mouth(false); speak(T("sleepy")); await wait(1800); }
+  sleepLook(true);
+}
+function wakeUp() {
+  state.sleeping = false; nap.sleepUntil = 0; nap.played = 0; saveNap();
+  sleepLook(false);
+  meowSound(); speak(T("awake")); fx("☀️", 400, 120);
+}
+// Solange Onda schläft, kann man nichts anklicken – nur „Pssst!“
+let shhAt = 0;
+["pointerdown", "click"].forEach(ev => document.addEventListener(ev, e => {
+  if (!state.sleeping) return;
+  e.stopPropagation(); e.preventDefault();
+  if (ev === "click" && Date.now() - shhAt > 2500) { shhAt = Date.now(); bubble(T("shh"), 2000); }
+}, true));
+
+setInterval(() => {
+  const now = Date.now(), step = Math.min(2000, Math.max(0, now - nap.last));
+  nap.last = now;
+  if (state.sleeping) {
+    if (now >= nap.sleepUntil) wakeUp(); else drawClock();
+    return;
+  }
+  if (document.hidden) return;                     // nur Zeit zählen, wenn die App sichtbar ist
+  nap.played += step;
+  if (nap.played >= PLAY_MS && !state.busy && !$("drawOverlay").classList.contains("show")) fallAsleep(false);
+  else if (now % 5000 < 1000) saveNap();
+}, 1000);
+addEventListener("pagehide", saveNap);
+if (nap.sleepUntil > Date.now()) fallAsleep(true);
+else if (nap.sleepUntil) { nap.sleepUntil = 0; nap.played = 0; saveNap(); }
 
 // ---------- Klicks ----------
 $("carrots").addEventListener("click", eatCarrot);
 $("cola").addEventListener("click", drinkCola);
 $("phoneFloor").addEventListener("click", startCall);
 $("paperFloor").addEventListener("click", openPaint);
-$("folder").addEventListener("click", () => openViewer());
+$("folder").addEventListener("click", folderClick);
 showLang();
 
 setTimeout(blink, 1500);
